@@ -288,3 +288,38 @@ CREATE TABLE IF NOT EXISTS numbering_requests (
 
 CREATE INDEX IF NOT EXISTS idx_numbering_requests_status ON numbering_requests(status);
 CREATE INDEX IF NOT EXISTS idx_numbering_requests_category ON numbering_requests(category);
+
+-- 公账借款
+CREATE TABLE IF NOT EXISTS loan_requests (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  lender TEXT NOT NULL DEFAULT '',
+  borrower TEXT NOT NULL DEFAULT '',
+  amount REAL NOT NULL DEFAULT 0,
+  purpose TEXT DEFAULT '',
+  apply_date TEXT DEFAULT '',
+  applicant TEXT DEFAULT '',
+  status TEXT DEFAULT '待审批' CHECK(status IN ('待审批','已驳回','已放款','已还清')),
+  project_lead_name TEXT DEFAULT '',
+  project_lead_decision TEXT DEFAULT '' CHECK(project_lead_decision IN ('','通过','驳回')),
+  project_lead_date TEXT DEFAULT '',
+  finance_lead_name TEXT DEFAULT '',
+  finance_lead_decision TEXT DEFAULT '' CHECK(finance_lead_decision IN ('','通过','驳回')),
+  finance_lead_date TEXT DEFAULT '',
+  reject_reason TEXT DEFAULT '',
+  created_at DATETIME DEFAULT (datetime('now','localtime')),
+  updated_at DATETIME DEFAULT (datetime('now','localtime'))
+);
+
+CREATE TABLE IF NOT EXISTS loan_repayments (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  loan_id INTEGER NOT NULL,
+  amount REAL NOT NULL DEFAULT 0,
+  repay_date TEXT DEFAULT '',
+  handler TEXT DEFAULT '',
+  remarks TEXT DEFAULT '',
+  created_at DATETIME DEFAULT (datetime('now','localtime')),
+  FOREIGN KEY (loan_id) REFERENCES loan_requests(id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_loan_requests_status ON loan_requests(status);
+CREATE INDEX IF NOT EXISTS idx_loan_repayments_loan_id ON loan_repayments(loan_id);

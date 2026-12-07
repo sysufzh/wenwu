@@ -21,6 +21,17 @@ export default function AccountingPage() {
             <div className="text-sm text-stone-500 mt-0.5">记录工作相关收支，按经费来源分类</div>
           </div>
         </Link>
+
+        <Link
+          href="/accounting/loan"
+          className="flex items-center gap-5 bg-white rounded-xl shadow-sm border border-stone-200 p-6 hover:border-amber-400 hover:shadow-md transition-all"
+        >
+          <div className="text-4xl">🏦</div>
+          <div>
+            <div className="text-lg font-bold text-stone-800">公账借款</div>
+            <div className="text-sm text-stone-500 mt-0.5">三级账户间借款/还款登记，双人审批</div>
+          </div>
+        </Link>
       </div>
 
       <div className="text-center mt-8">

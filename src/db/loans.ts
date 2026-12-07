@@ -1,0 +1,257 @@
+import { getDb } from './index';
+
+// 三级账户 + 顶层「所里」。借贷链条固定，借款方唯一确定出借方。
+export const LOAN_ACCOUNTS = ['所里', '队里对公账户', '项目负责人公账', '财务负责人公账'] as const;
+
+export const LOAN_FLOWS = [
+  { lender: '所里', borrower: '队里对公账户' },
+  { lender: '队里对公账户', borrower: '项目负责人公账' },
+  { lender: '项目负责人公账', borrower: '财务负责人公账' },
+] as const;
+
+export function getLenderForBorrower(borrower: string): string {
+  const flow = LOAN_FLOWS.find(f => f.borrower === borrower);
+  return flow?.lender || '';
+}
+
+export type LoanStatus = '待审批' | '已驳回' | '已放款' | '已还清';
+
+export interface LoanRequest {
+  id: number;
+  lender: string;
+  borrower: string;
+  amount: number;
+  purpose: string;
+  apply_date: string;
+  applicant: string;
+  status: LoanStatus;
+  project_lead_name: string;
+  project_lead_decision: '' | '通过' | '驳回';
+  project_lead_date: string;
+  finance_lead_name: string;
+  finance_lead_decision: '' | '通过' | '驳回';
+  finance_lead_date: string;
+  reject_reason: string;
+  created_at: string;
+  updated_at: string;
+  repaid_amount: number;
+}
+
+export interface LoanRepayment {
+  id: number;
+  loan_id: number;
+  amount: number;
+  repay_date: string;
+  handler: string;
+  remarks: string;
+  created_at: string;
+}
+
+export interface LoanCreateInput {
+  borrower: string;
+  amount: number;
+  purpose?: string;
+  apply_date?: string;
+  applicant?: string;
+}
+
+export interface LoanListParams {
+  search?: string;
+  status?: string;
+  lender?: string;
+  borrower?: string;
+  dateFrom?: string;
+  dateTo?: string;
+  page?: number;
+  limit?: number;
+}
+
+function attachRepaidAmount(rows: any[]): LoanRequest[] {
+  const db = getDb();
+  const sums = db.prepare(
+    `SELECT loan_id, COALESCE(SUM(amount), 0) as total FROM loan_repayments GROUP BY loan_id`
+  ).all() as { loan_id: number; total: number }[];
+  const map = new Map(sums.map(s => [s.loan_id, s.total]));
+  return rows.map(r => ({ ...r, repaid_amount: map.get(r.id) || 0 }));
+}
+
+export function getLoanRequests(params: LoanListParams = {}) {
+  const db = getDb();
+  const { search, status, lender, borrower, dateFrom, dateTo, page = 1, limit = 20 } = params;
+
+  let where = 'WHERE 1=1';
+  const conditions: Record<string, string | number> = {};
+
+  if (search) {
+    where += ' AND (purpose LIKE @search OR applicant LIKE @search OR lender LIKE @search OR borrower LIKE @search)';
+    conditions['search'] = `%${search}%`;
+  }
+  if (status) { where += ' AND status = @status'; conditions['status'] = status; }
+  if (lender) { where += ' AND lender = @lender'; conditions['lender'] = lender; }
+  if (borrower) { where += ' AND borrower = @borrower'; conditions['borrower'] = borrower; }
+  if (dateFrom) { where += ' AND apply_date >= @dateFrom'; conditions['dateFrom'] = dateFrom; }
+  if (dateTo) { where += ' AND apply_date <= @dateTo'; conditions['dateTo'] = dateTo; }
+
+  const countRow = db.prepare(`SELECT COUNT(*) as total FROM loan_requests ${where}`).get(conditions) as { total: number };
+  const offset = (page - 1) * limit;
+  conditions['limit'] = limit;
+  conditions['offset'] = offset;
+
+  const rows = db.prepare(
+    `SELECT * FROM loan_requests ${where} ORDER BY id DESC LIMIT @limit OFFSET @offset`
+  ).all(conditions);
+
+  return {
+    data: attachRepaidAmount(rows as any[]),
+    total: countRow.total,
+    page,
+    limit,
+    totalPages: Math.ceil(countRow.total / limit),
+  };
+}
+
+export function getLoanRequestById(id: number): (LoanRequest & { repayments: LoanRepayment[] }) | undefined {
+  const db = getDb();
+  const row = db.prepare('SELECT * FROM loan_requests WHERE id = ?').get(id) as any;
+  if (!row) return undefined;
+  const repayments = db.prepare('SELECT * FROM loan_repayments WHERE loan_id = ? ORDER BY id ASC').all(id) as LoanRepayment[];
+  const repaid_amount = repayments.reduce((sum, r) => sum + r.amount, 0);
+  return { ...row, repaid_amount, repayments };
+}
+
+export function createLoanRequest(input: LoanCreateInput): LoanRequest | undefined {
+  const db = getDb();
+  const lender = getLenderForBorrower(input.borrower);
+  if (!lender) return undefined;
+
+  const now = new Date().toISOString();
+  const applyDate = input.apply_date || new Date().toISOString().slice(0, 10);
+  const result = db.prepare(
+    `INSERT INTO loan_requests (lender, borrower, amount, purpose, apply_date, applicant, status, created_at, updated_at)
+     VALUES (@lender, @borrower, @amount, @purpose, @apply_date, @applicant, '待审批', @created_at, @updated_at)`
+  ).run({
+    lender,
+    borrower: input.borrower,
+    amount: input.amount,
+    purpose: input.purpose || '',
+    apply_date: applyDate,
+    applicant: input.applicant || '',
+    created_at: now,
+    updated_at: now,
+  });
+  return getLoanRequestById(result.lastInsertRowid as number);
+}
+
+function setDecision(id: number, field: 'project_lead' | 'finance_lead', name: string, decision: '通过' | '驳回', reason?: string): LoanRequest | undefined {
+  const db = getDb();
+  const decide = db.transaction(() => {
+    const existing = getLoanRequestById(id);
+    if (!existing || existing.status !== '待审批') return undefined;
+
+    const nameCol = `${field}_name`;
+    const decisionCol = `${field}_decision`;
+    const dateCol = `${field}_date`;
+    const now = new Date().toISOString();
+    const today = new Date().toISOString().slice(0, 10);
+
+    // 同一个人重复审批同一单视为幂等；若已由该角色审批过则不再重复写入
+    const already = existing[decisionCol as 'project_lead_decision' | 'finance_lead_decision'];
+    if (already) return existing;
+
+    db.prepare(
+      `UPDATE loan_requests SET ${nameCol}=@name, ${decisionCol}=@decision, ${dateCol}=@date, updated_at=@updated_at WHERE id=@id`
+    ).run({ name, decision, date: today, updated_at: now, id });
+
+    if (decision === '驳回') {
+      db.prepare(
+        `UPDATE loan_requests SET status='已驳回', reject_reason=@reason, updated_at=@updated_at WHERE id=@id`
+      ).run({ reason: reason || '', updated_at: now, id });
+    } else {
+      const updated = getLoanRequestById(id)!;
+      if (updated.project_lead_decision === '通过' && updated.finance_lead_decision === '通过') {
+        db.prepare(`UPDATE loan_requests SET status='已放款', updated_at=@updated_at WHERE id=@id`).run({ updated_at: now, id });
+      }
+    }
+    return getLoanRequestById(id);
+  });
+  return decide();
+}
+
+export function projectApprove(id: number, name: string): LoanRequest | undefined {
+  return setDecision(id, 'project_lead', name, '通过');
+}
+export function projectReject(id: number, name: string, reason: string): LoanRequest | undefined {
+  return setDecision(id, 'project_lead', name, '驳回', reason);
+}
+export function financeApprove(id: number, name: string): LoanRequest | undefined {
+  return setDecision(id, 'finance_lead', name, '通过');
+}
+export function financeReject(id: number, name: string, reason: string): LoanRequest | undefined {
+  return setDecision(id, 'finance_lead', name, '驳回', reason);
+}
+
+export function addRepayment(id: number, input: { amount: number; repay_date?: string; handler?: string; remarks?: string }): LoanRequest | undefined {
+  const db = getDb();
+  const repay = db.transaction(() => {
+    const existing = getLoanRequestById(id);
+    if (!existing || (existing.status !== '已放款' && existing.status !== '已还清')) return undefined;
+
+    const now = new Date().toISOString();
+    db.prepare(
+      `INSERT INTO loan_repayments (loan_id, amount, repay_date, handler, remarks, created_at)
+       VALUES (@loan_id, @amount, @repay_date, @handler, @remarks, @created_at)`
+    ).run({
+      loan_id: id,
+      amount: input.amount,
+      repay_date: input.repay_date || new Date().toISOString().slice(0, 10),
+      handler: input.handler || '',
+      remarks: input.remarks || '',
+      created_at: now,
+    });
+
+    const updated = getLoanRequestById(id)!;
+    if (updated.repaid_amount >= updated.amount) {
+      db.prepare(`UPDATE loan_requests SET status='已还清', updated_at=@updated_at WHERE id=@id`).run({ updated_at: now, id });
+    }
+    return getLoanRequestById(id);
+  });
+  return repay();
+}
+
+export function deleteLoanRequest(id: number): boolean {
+  const db = getDb();
+  const result = db.prepare('DELETE FROM loan_requests WHERE id = ?').run(id);
+  return result.changes > 0;
+}
+
+export function getLoanSummary() {
+  const db = getDb();
+  const rows = db.prepare('SELECT borrower, amount, status FROM loan_requests').all() as { borrower: string; amount: number; status: string }[];
+  const repaidRows = db.prepare(
+    `SELECT lr.borrower, COALESCE(SUM(r.amount), 0) as total
+     FROM loan_requests lr LEFT JOIN loan_repayments r ON r.loan_id = lr.id
+     GROUP BY lr.borrower`
+  ).all() as { borrower: string; total: number }[];
+
+  const repaidMap = new Map(repaidRows.map(r => [r.borrower, r.total]));
+
+  const summary: Record<string, { borrowed: number; repaid: number }> = {};
+  for (const acc of LOAN_ACCOUNTS) {
+    summary[acc] = { borrowed: 0, repaid: 0 };
+  }
+  for (const r of rows) {
+    if (!summary[r.borrower]) summary[r.borrower] = { borrowed: 0, repaid: 0 };
+    summary[r.borrower].borrowed += r.amount;
+  }
+  for (const [acc, total] of repaidMap) {
+    if (!summary[acc]) summary[acc] = { borrowed: 0, repaid: 0 };
+    summary[acc].repaid = total;
+  }
+
+  return Object.entries(summary).map(([account, v]) => ({
+    account,
+    borrowed: v.borrowed,
+    repaid: v.repaid,
+    outstanding: v.borrowed - v.repaid,
+  }));
+}

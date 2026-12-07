@@ -37,6 +37,7 @@ const accountingConfig: SubSystemConfig = {
   navItems: [
     { href: '/accounting', label: '账本选择', icon: '📊' },
     { href: '/accounting/work', label: '工作账本', icon: '💼' },
+    { href: '/accounting/loan', label: '公账借款', icon: '🏦' },
   ],
   backHref: '/',
   backLabel: '返回主页',
