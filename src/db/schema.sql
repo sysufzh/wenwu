@@ -319,6 +319,7 @@ CREATE TABLE IF NOT EXISTS loan_repayments (
   handler TEXT DEFAULT '',
   remarks TEXT DEFAULT '',
   transaction_id INTEGER DEFAULT NULL,
+  cascade INTEGER DEFAULT 0,
   created_at DATETIME DEFAULT (datetime('now','localtime')),
   FOREIGN KEY (loan_id) REFERENCES loan_requests(id) ON DELETE CASCADE
 );

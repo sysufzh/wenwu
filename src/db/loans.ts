@@ -45,6 +45,7 @@ export interface LoanRepayment {
   handler: string;
   remarks: string;
   transaction_id: number | null;
+  cascade: number;
   created_at: string;
 }
 
@@ -201,26 +202,64 @@ export function addRepayment(id: number, input: { amount: number; repay_date?: s
     if (input.amount > outstanding + 1e-9) return undefined;
 
     const now = new Date().toISOString();
+    const repayDate = input.repay_date || new Date().toISOString().slice(0, 10);
+    const handler = input.handler || '';
+    const txId = transactionId ?? null;
+
     db.prepare(
-      `INSERT INTO loan_repayments (loan_id, amount, repay_date, handler, remarks, transaction_id, created_at)
-       VALUES (@loan_id, @amount, @repay_date, @handler, @remarks, @transaction_id, @created_at)`
+      `INSERT INTO loan_repayments (loan_id, amount, repay_date, handler, remarks, transaction_id, cascade, created_at)
+       VALUES (@loan_id, @amount, @repay_date, @handler, @remarks, @transaction_id, 0, @created_at)`
     ).run({
       loan_id: id,
       amount: input.amount,
-      repay_date: input.repay_date || new Date().toISOString().slice(0, 10),
-      handler: input.handler || '',
+      repay_date: repayDate,
+      handler,
       remarks: input.remarks || '',
-      transaction_id: transactionId ?? null,
+      transaction_id: txId,
       created_at: now,
     });
 
-    const updated = getLoanRequestById(id)!;
-    if (updated.repaid_amount >= updated.amount) {
-      db.prepare(`UPDATE loan_requests SET status='已还清', updated_at=@updated_at WHERE id=@id`).run({ updated_at: now, id });
+    // 级联：下级还上级后，上级立即向更上级转还同等（按未还余额截断）金额，直到顶层「所里」。
+    let cascadeAmount = input.amount;
+    let currentLender = existing.lender;
+    while (currentLender !== '所里' && cascadeAmount > 1e-9) {
+      const upstream = findOutstandingLoanForBorrower(currentLender);
+      if (!upstream) break;
+      const repayAmt = Math.min(cascadeAmount, upstream.outstanding);
+      if (repayAmt <= 1e-9) break;
+      db.prepare(
+        `INSERT INTO loan_repayments (loan_id, amount, repay_date, handler, remarks, transaction_id, cascade, created_at)
+         VALUES (@loan_id, @amount, @repay_date, @handler, @remarks, @transaction_id, 1, @created_at)`
+      ).run({
+        loan_id: upstream.id,
+        amount: repayAmt,
+        repay_date: repayDate,
+        handler,
+        remarks: '级联转还',
+        transaction_id: txId,
+        created_at: now,
+      });
+      recalcLoanStatus(upstream.id);
+      cascadeAmount = repayAmt;
+      currentLender = upstream.lender;
     }
+
+    recalcLoanStatus(id);
     return getLoanRequestById(id);
   });
   return repay();
+}
+
+// 返回某账户作为借款方的最早未还借款（id 最小）。
+function findOutstandingLoanForBorrower(borrower: string): { id: number; lender: string; outstanding: number } | undefined {
+  const db = getDb();
+  const rows = db.prepare('SELECT * FROM loan_requests WHERE borrower = ? ORDER BY id ASC').all(borrower) as any[];
+  for (const r of attachRepaidAmount(rows)) {
+    if (r.status !== '已放款' && r.status !== '已还清') continue;
+    const outstanding = r.amount - r.repaid_amount;
+    if (outstanding > 1e-9) return { id: r.id, lender: r.lender, outstanding };
+  }
+  return undefined;
 }
 
 function recalcLoanStatus(loanId: number) {
@@ -264,32 +303,44 @@ export function deleteLoanRequest(id: number): boolean {
 
 export function getLoanSummary() {
   const db = getDb();
-  const rows = db.prepare('SELECT borrower, amount, status FROM loan_requests').all() as { borrower: string; amount: number; status: string }[];
-  const repaidRows = db.prepare(
-    `SELECT lr.borrower, COALESCE(SUM(r.amount), 0) as total
-     FROM loan_requests lr LEFT JOIN loan_repayments r ON r.loan_id = lr.id
-     GROUP BY lr.borrower`
-  ).all() as { borrower: string; total: number }[];
+  const rows = db.prepare(
+    `SELECT id, lender, borrower, amount FROM loan_requests WHERE status IN ('已放款','已还清')`
+  ).all() as { id: number; lender: string; borrower: string; amount: number }[];
 
-  const repaidMap = new Map(repaidRows.map(r => [r.borrower, r.total]));
+  const repaidMap = new Map(
+    (db.prepare(
+      `SELECT loan_id, COALESCE(SUM(amount), 0) as total FROM loan_repayments GROUP BY loan_id`
+    ).all() as { loan_id: number; total: number }[]).map(r => [r.loan_id, r.total])
+  );
 
-  const summary: Record<string, { borrowed: number; repaid: number }> = {};
-  for (const acc of LOAN_ACCOUNTS) {
-    summary[acc] = { borrowed: 0, repaid: 0 };
-  }
+  const empty = () => ({ borrowed: 0, repaid: 0, outstanding: 0, lent: 0, lent_outstanding: 0 });
+  const summary = new Map<string, ReturnType<typeof empty>>();
+  for (const acc of LOAN_ACCOUNTS) summary.set(acc, empty());
+
   for (const r of rows) {
-    if (!summary[r.borrower]) summary[r.borrower] = { borrowed: 0, repaid: 0 };
-    summary[r.borrower].borrowed += r.amount;
-  }
-  for (const [acc, total] of repaidMap) {
-    if (!summary[acc]) summary[acc] = { borrowed: 0, repaid: 0 };
-    summary[acc].repaid = total;
+    const repaid = repaidMap.get(r.id) || 0;
+    const outstanding = r.amount - repaid;
+    if (!summary.has(r.borrower)) summary.set(r.borrower, empty());
+    if (!summary.has(r.lender)) summary.set(r.lender, empty());
+    const b = summary.get(r.borrower)!;
+    b.borrowed += r.amount;
+    b.repaid += repaid;
+    b.outstanding += outstanding;
+    const l = summary.get(r.lender)!;
+    l.lent += r.amount;
+    l.lent_outstanding += outstanding;
   }
 
-  return Object.entries(summary).map(([account, v]) => ({
-    account,
-    borrowed: v.borrowed,
-    repaid: v.repaid,
-    outstanding: v.borrowed - v.repaid,
-  }));
+  return LOAN_ACCOUNTS.map(account => {
+    const s = summary.get(account)!;
+    return {
+      account,
+      borrowed: s.borrowed,
+      repaid: s.repaid,
+      outstanding: s.outstanding,
+      lent: s.lent,
+      lent_outstanding: s.lent_outstanding,
+      balance: s.outstanding - s.lent_outstanding,
+    };
+  });
 }

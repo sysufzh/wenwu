@@ -7,7 +7,7 @@ import { seedExcavation } from './seedExcavation';
 import { seedNumberingPlaceholders } from './seedNumbering';
 
 const DATA_DIR = path.join(process.cwd(), 'data');
-const DB_PATH = path.join(DATA_DIR, 'wenwu.db');
+const DB_PATH = process.env.WENWU_DB_PATH || path.join(DATA_DIR, 'wenwu.db');
 
 let db: Database.Database;
 
@@ -47,6 +47,7 @@ function migrateSchema() {
     "ALTER TABLE transactions ADD COLUMN reimbursement_status TEXT DEFAULT '未报销'",
     "ALTER TABLE transactions ADD COLUMN loan_id INTEGER DEFAULT NULL",
     "ALTER TABLE loan_repayments ADD COLUMN transaction_id INTEGER DEFAULT NULL",
+    "ALTER TABLE loan_repayments ADD COLUMN cascade INTEGER DEFAULT 0",
     "ALTER TABLE tool_checkout_records ADD COLUMN checkout_quantity INTEGER DEFAULT 1",
     "ALTER TABLE tool_checkin_records ADD COLUMN checkin_quantity INTEGER DEFAULT 1",
     "ALTER TABLE excavation_diaries ADD COLUMN wind_direction TEXT DEFAULT ''",

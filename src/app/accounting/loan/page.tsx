@@ -40,6 +40,7 @@ interface LoanRepayment {
   handler: string;
   remarks: string;
   transaction_id: number | null;
+  cascade: number;
 }
 
 interface LoanDetail extends LoanItem {
@@ -51,6 +52,9 @@ interface SummaryItem {
   borrowed: number;
   repaid: number;
   outstanding: number;
+  lent: number;
+  lent_outstanding: number;
+  balance: number;
 }
 
 const emptyForm = {
@@ -256,6 +260,10 @@ function LoanContent() {
                 <div className={`text-sm font-medium ${s.outstanding > 0 ? 'text-red-700' : 'text-stone-500'}`}>{fmt(s.outstanding)}</div>
               </div>
             </div>
+            <div className="mt-3 pt-3 border-t border-stone-100 flex items-center justify-between">
+              <span className="text-xs text-stone-500">余额</span>
+              <span className={`text-lg font-bold ${s.balance > 0 ? 'text-amber-700' : s.balance < 0 ? 'text-red-700' : 'text-stone-600'}`}>{fmt(s.balance)}</span>
+            </div>
           </div>
         ))}
       </div>
@@ -420,6 +428,9 @@ function LoanContent() {
                                   <div key={rp.id} className="flex justify-between text-sm">
                                     <span className="text-stone-600">
                                       {rp.repay_date}{rp.handler ? ` · ${rp.handler}` : ''}
+                                      {rp.cascade === 1 ? (
+                                        <span className="text-xs text-amber-600 ml-1">级联转还</span>
+                                      ) : null}
                                       {rp.transaction_id ? (
                                         <span className="text-xs text-blue-600 ml-1">工作账本#{rp.transaction_id}</span>
                                       ) : null}
