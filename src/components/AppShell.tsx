@@ -73,6 +73,16 @@ const sealConfig: SubSystemConfig = {
   backLabel: '返回主页',
 };
 
+const contractConfig: SubSystemConfig = {
+  title: '合同台账',
+  subtitle: '中国社会科学院考古研究所东南工作队',
+  navItems: [
+    { href: '/contracts', label: '合同列表', icon: '📄' },
+  ],
+  backHref: '/',
+  backLabel: '返回主页',
+};
+
 const diaryConfig: SubSystemConfig = {
   title: '考古日记生成',
   subtitle: '中国社会科学院考古研究所东南工作队',
@@ -134,6 +144,10 @@ function getConfig(pathname: string): SubSystemConfig | undefined {
 
   if (pathname.startsWith('/seals')) {
     return sealConfig;
+  }
+
+  if (pathname.startsWith('/contracts')) {
+    return contractConfig;
   }
 
   if (pathname.startsWith('/diary')) {

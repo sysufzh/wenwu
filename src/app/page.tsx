@@ -4,15 +4,33 @@ import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { canAccessAllSubsystems } from '@/lib/access';
 
+interface Contract {
+  id: number;
+  contract_number: string;
+  contract_name: string;
+  counterparty: string;
+  sign_date: string;
+  expiry_date: string;
+  amount: number;
+  handler: string;
+  remarks: string;
+}
+
 export default function HomePage() {
   const [role, setRole] = useState('');
   const [username, setUsername] = useState('');
   const [backupMsg, setBackupMsg] = useState('');
+  const [reminders, setReminders] = useState<{ expiring: Contract[]; expired: Contract[] } | null>(null);
 
   useEffect(() => {
     fetch('/api/auth/me').then(r => r.json()).then(data => {
       setRole(data.role || '');
       setUsername(data.username || '');
+      if (canAccessAllSubsystems(data.role || '', data.username || '')) {
+        fetch('/api/contracts/reminders').then(r => r.json()).then(d => {
+          setReminders({ expiring: d.expiring || [], expired: d.expired || [] });
+        }).catch(() => setReminders({ expiring: [], expired: [] }));
+      }
     });
   }, []);
 
@@ -44,6 +62,35 @@ export default function HomePage() {
         {backupMsg && (
           <div className={`text-sm px-4 py-2 rounded-lg mb-6 text-center ${backupMsg.includes('成功') ? 'bg-green-50 text-green-700' : 'bg-red-50 text-red-700'}`}>
             {backupMsg}
+          </div>
+        )}
+
+        {/* Contract expiry reminders */}
+        {canSeeAll && reminders && (reminders.expired.length > 0 || reminders.expiring.length > 0) && (
+          <div className="bg-white rounded-xl shadow-sm border border-red-200 p-5 mb-6 text-left">
+            <div className="text-sm font-bold text-stone-800 mb-3">📄 合同到期提醒</div>
+            {reminders.expired.length > 0 && (
+              <div className="mb-2">
+                <div className="text-xs font-medium text-red-600 mb-1">已过期（{reminders.expired.length}）</div>
+                {reminders.expired.map(c => (
+                  <div key={c.id} className="flex justify-between items-center py-1 border-b border-stone-50 last:border-0">
+                    <span className="text-sm text-red-700 truncate">{c.contract_name}{c.counterparty ? ` · ${c.counterparty}` : ''}</span>
+                    <span className="text-xs text-red-500 ml-2 whitespace-nowrap">{c.expiry_date}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+            {reminders.expiring.length > 0 && (
+              <div>
+                <div className="text-xs font-medium text-amber-600 mb-1">15 天内到期（{reminders.expiring.length}）</div>
+                {reminders.expiring.map(c => (
+                  <div key={c.id} className="flex justify-between items-center py-1 border-b border-stone-50 last:border-0">
+                    <span className="text-sm text-amber-700 truncate">{c.contract_name}{c.counterparty ? ` · ${c.counterparty}` : ''}</span>
+                    <span className="text-xs text-amber-600 ml-2 whitespace-nowrap">{c.expiry_date}</span>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         )}
 
@@ -113,6 +160,17 @@ export default function HomePage() {
             <div>
               <div className="text-lg font-bold text-stone-800">公章使用登记</div>
               <div className="text-sm text-stone-500 mt-0.5">用章日期、事项、数量、盖章人</div>
+            </div>
+          </Link>
+
+          <Link
+            href="/contracts"
+            className="flex items-center gap-5 bg-white rounded-xl shadow-sm border border-stone-200 p-6 hover:border-amber-400 hover:shadow-md transition-all"
+          >
+            <div className="text-4xl">📄</div>
+            <div>
+              <div className="text-lg font-bold text-stone-800">合同台账</div>
+              <div className="text-sm text-stone-500 mt-0.5">合同登记、有效期管理、到期提醒</div>
             </div>
           </Link>
           </>)}

@@ -326,3 +326,20 @@ CREATE TABLE IF NOT EXISTS loan_repayments (
 
 CREATE INDEX IF NOT EXISTS idx_loan_requests_status ON loan_requests(status);
 CREATE INDEX IF NOT EXISTS idx_loan_repayments_loan_id ON loan_repayments(loan_id);
+
+-- 合同台账
+CREATE TABLE IF NOT EXISTS contracts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  contract_number TEXT DEFAULT '',
+  contract_name TEXT NOT NULL,
+  counterparty TEXT DEFAULT '',
+  sign_date TEXT DEFAULT '',
+  expiry_date TEXT DEFAULT '',
+  amount REAL DEFAULT 0,
+  handler TEXT DEFAULT '',
+  remarks TEXT DEFAULT '',
+  created_at DATETIME DEFAULT (datetime('now','localtime')),
+  updated_at DATETIME DEFAULT (datetime('now','localtime'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_contracts_expiry_date ON contracts(expiry_date);
