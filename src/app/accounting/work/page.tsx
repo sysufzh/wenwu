@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
+import { canAccessAllSubsystems } from '@/lib/access';
 
 interface Transaction {
   id: number;
@@ -101,6 +102,7 @@ function WorkLedgerContent() {
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
   const [loading, setLoading] = useState(true);
   const [isAdmin, setIsAdmin] = useState(false);
+  const [canEdit, setCanEdit] = useState(false);
   const [showStats, setShowStats] = useState(false);
   const [fieldValues, setFieldValues] = useState<FieldValues>({ fundingSources: [], handlers: [], categories: [], lastFundingSource: '', lastHandler: '' });
 
@@ -118,6 +120,7 @@ function WorkLedgerContent() {
   useEffect(() => {
     fetch('/api/auth/me').then(r => r.json()).then(data => {
       if (data.role === 'admin') setIsAdmin(true);
+      if (canAccessAllSubsystems(data.role, data.username)) setCanEdit(true);
     });
     fetch('/api/transactions/field-values?ledgerType=工作')
       .then(r => r.json())
@@ -565,10 +568,10 @@ function WorkLedgerContent() {
                       {tx.handler && <span className="text-xs text-stone-400 ml-1">({tx.handler})</span>}
                     </td>
                     <td className="px-4 py-3 text-right">
-                      {isAdmin && (
+                      {canEdit && (
                         <div className="flex items-center justify-end gap-1">
                           <button onClick={() => handleEdit(tx)} className="text-xs px-2 py-1 rounded bg-stone-100 text-stone-700 hover:bg-stone-200">编辑</button>
-                          <button onClick={() => handleDelete(tx.id)} className="text-xs px-2 py-1 rounded bg-red-50 text-red-700 hover:bg-red-100">删除</button>
+                          {isAdmin && <button onClick={() => handleDelete(tx.id)} className="text-xs px-2 py-1 rounded bg-red-50 text-red-700 hover:bg-red-100">删除</button>}
                         </div>
                       )}
                     </td>
