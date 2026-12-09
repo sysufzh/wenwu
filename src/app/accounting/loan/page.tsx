@@ -39,6 +39,7 @@ interface LoanRepayment {
   repay_date: string;
   handler: string;
   remarks: string;
+  transaction_id: number | null;
 }
 
 interface LoanDetail extends LoanItem {
@@ -417,7 +418,12 @@ function LoanContent() {
                               <div className="space-y-1">
                                 {detail.repayments.map(rp => (
                                   <div key={rp.id} className="flex justify-between text-sm">
-                                    <span className="text-stone-600">{rp.repay_date}{rp.handler ? ` · ${rp.handler}` : ''}</span>
+                                    <span className="text-stone-600">
+                                      {rp.repay_date}{rp.handler ? ` · ${rp.handler}` : ''}
+                                      {rp.transaction_id ? (
+                                        <span className="text-xs text-blue-600 ml-1">工作账本#{rp.transaction_id}</span>
+                                      ) : null}
+                                    </span>
                                     <span className="text-green-700 font-medium">{fmt(rp.amount)}</span>
                                   </div>
                                 ))}

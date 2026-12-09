@@ -13,6 +13,7 @@ export interface Transaction {
   ledger_type: '生活' | '工作';
   funding_source: string;
   reimbursement_status: string;
+  loan_id: number | null;
   created_at: string;
   updated_at: string;
 }
@@ -29,6 +30,7 @@ export interface TransactionCreateInput {
   ledger_type?: '生活' | '工作';
   funding_source?: string;
   reimbursement_status?: string;
+  loan_id?: number | null;
 }
 
 export interface TransactionUpdateInput extends Partial<TransactionCreateInput> {}
@@ -105,11 +107,11 @@ export function getTransactions(params: TransactionListParams = {}) {
   const allowedSortFields = ['transaction_date', 'type', 'category', 'amount', 'funding_source', 'reimbursement_status'];
   const field = sortField && allowedSortFields.includes(sortField) ? sortField : 'transaction_date';
   const order = sortOrder === 'asc' ? 'ASC' : 'DESC';
-  const orderBy = field === 'transaction_date' ? `${field} ${order}, updated_at DESC` : `${field} ${order}, transaction_date DESC`;
+  const orderBy = field === 'transaction_date' ? `t.${field} ${order}, t.updated_at DESC` : `t.${field} ${order}, t.transaction_date DESC`;
 
   const rows = db.prepare(
-    `SELECT * FROM transactions ${whereClause} ORDER BY ${orderBy} LIMIT @limit OFFSET @offset`
-  ).all(conditions) as Transaction[];
+    `SELECT t.*, lr.borrower AS loan_borrower FROM transactions t LEFT JOIN loan_requests lr ON lr.id = t.loan_id ${whereClause} ORDER BY ${orderBy} LIMIT @limit OFFSET @offset`
+  ).all(conditions) as (Transaction & { loan_borrower: string | null })[];
 
   return {
     data: rows,
@@ -137,8 +139,8 @@ export function createTransaction(input: TransactionCreateInput): Transaction {
   const db = getDb();
   const now = new Date().toISOString();
   const stmt = db.prepare(
-    `INSERT INTO transactions (transaction_date, type, category, amount, description, payment_method, handler, remarks, ledger_type, funding_source, reimbursement_status, created_at, updated_at)
-     VALUES (@transaction_date, @type, @category, @amount, @description, @payment_method, @handler, @remarks, @ledger_type, @funding_source, @reimbursement_status, @created_at, @updated_at)`
+    `INSERT INTO transactions (transaction_date, type, category, amount, description, payment_method, handler, remarks, ledger_type, funding_source, reimbursement_status, loan_id, created_at, updated_at)
+     VALUES (@transaction_date, @type, @category, @amount, @description, @payment_method, @handler, @remarks, @ledger_type, @funding_source, @reimbursement_status, @loan_id, @created_at, @updated_at)`
   );
   const result = stmt.run({
     transaction_date: input.transaction_date || '',
@@ -152,6 +154,7 @@ export function createTransaction(input: TransactionCreateInput): Transaction {
     ledger_type: input.ledger_type || '工作',
     funding_source: input.funding_source || '',
     reimbursement_status: input.reimbursement_status || '未报销',
+    loan_id: input.loan_id ?? null,
     created_at: now,
     updated_at: now,
   });
@@ -177,6 +180,7 @@ export function updateTransaction(id: number, input: TransactionUpdateInput): Tr
       ledger_type = @ledger_type,
       funding_source = @funding_source,
       reimbursement_status = @reimbursement_status,
+      loan_id = @loan_id,
       updated_at = @updated_at
     WHERE id = @id`
   );
@@ -193,6 +197,7 @@ export function updateTransaction(id: number, input: TransactionUpdateInput): Tr
     ledger_type: input.ledger_type ?? existing.ledger_type,
     funding_source: input.funding_source ?? existing.funding_source,
     reimbursement_status: input.reimbursement_status ?? existing.reimbursement_status,
+    loan_id: input.loan_id !== undefined ? input.loan_id : existing.loan_id,
     updated_at: now,
   });
   return getTransactionById(id);

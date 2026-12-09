@@ -15,6 +15,18 @@ interface Transaction {
   reimbursement_status: string;
   handler: string;
   remarks: string;
+  loan_id: number | null;
+  loan_borrower?: string | null;
+}
+
+interface OutstandingLoan {
+  id: number;
+  borrower: string;
+  lender: string;
+  amount: number;
+  purpose: string;
+  repaid_amount: number;
+  outstanding: number;
 }
 
 interface Stats {
@@ -65,6 +77,8 @@ const emptyForm = {
   reimbursement_status: '未报销',
   handler: '',
   remarks: '',
+  repay: '否' as '否' | '是',
+  loan_id: '' as '' | number,
 };
 
 const SORT_FIELDS = [
@@ -105,6 +119,7 @@ function WorkLedgerContent() {
   const [canEdit, setCanEdit] = useState(false);
   const [showStats, setShowStats] = useState(false);
   const [fieldValues, setFieldValues] = useState<FieldValues>({ fundingSources: [], handlers: [], categories: [], lastFundingSource: '', lastHandler: '' });
+  const [outstandingLoans, setOutstandingLoans] = useState<OutstandingLoan[]>([]);
 
   // Form
   const [showForm, setShowForm] = useState(false);
@@ -125,6 +140,9 @@ function WorkLedgerContent() {
     fetch('/api/transactions/field-values?ledgerType=工作')
       .then(r => r.json())
       .then(data => setFieldValues(data));
+    fetch('/api/loans/outstanding')
+      .then(r => r.json())
+      .then(data => { if (Array.isArray(data)) setOutstandingLoans(data); });
   }, []);
 
   const fetchData = useCallback(async () => {
@@ -167,7 +185,7 @@ function WorkLedgerContent() {
   const handleDelete = async (id: number) => {
     if (!confirm('确定要删除此记录吗？')) return;
     const res = await fetch(`/api/transactions/${id}`, { method: 'DELETE' });
-    if (res.ok) { fetchData(); refetchFieldValues(); }
+    if (res.ok) { fetchData(); refetchFieldValues(); refetchOutstandingLoans(); }
   };
 
   const toggleReimbursement = async (tx: Transaction) => {
@@ -186,6 +204,12 @@ function WorkLedgerContent() {
       .then(data => setFieldValues(data));
   };
 
+  const refetchOutstandingLoans = () => {
+    fetch('/api/loans/outstanding')
+      .then(r => r.json())
+      .then(data => { if (Array.isArray(data)) setOutstandingLoans(data); });
+  };
+
   const handleEdit = (tx: Transaction) => {
     setEditingId(tx.id);
     setForm({
@@ -198,6 +222,8 @@ function WorkLedgerContent() {
       reimbursement_status: tx.reimbursement_status || '未报销',
       handler: tx.handler,
       remarks: tx.remarks,
+      repay: tx.loan_id ? '是' : '否',
+      loan_id: tx.loan_id || '',
     });
     setShowForm(true);
   };
@@ -243,11 +269,12 @@ function WorkLedgerContent() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!form.amount || parseFloat(form.amount) <= 0) { alert('金额必须大于0'); return; }
+    if (form.repay === '是' && !form.loan_id) { alert('请选择要还款的借款'); return; }
     setSaving(true);
 
     const method = editingId ? 'PUT' : 'POST';
     const url = editingId ? `/api/transactions/${editingId}` : '/api/transactions';
-    const body = { ...form, amount: parseFloat(form.amount), ledger_type: '工作' };
+    const body = { ...form, amount: parseFloat(form.amount), ledger_type: '工作', loan_id: form.repay === '是' ? form.loan_id : null };
     const res = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
     if (res.ok) {
@@ -255,6 +282,7 @@ function WorkLedgerContent() {
       handleCancel();
       fetchData();
       refetchFieldValues();
+      refetchOutstandingLoans();
     } else {
       const data = await res.json();
       alert(data.error || (editingId ? '更新失败' : '创建失败'));
@@ -456,6 +484,26 @@ function WorkLedgerContent() {
                 {fieldValues.handlers.map(s => <option key={s} value={s} />)}
               </datalist>
             </div>
+            <div>
+              <label className="block text-xs font-medium text-stone-600 mb-1">是否还借支</label>
+              <select value={form.repay} onChange={e => setForm(p => ({ ...p, repay: e.target.value as '否' | '是', loan_id: e.target.value === '否' ? '' : p.loan_id }))}
+                className="w-full px-2 py-1.5 border border-stone-300 rounded text-sm bg-white focus:outline-none focus:ring-2 focus:ring-amber-500">
+                <option value="否">否</option>
+                <option value="是">是</option>
+              </select>
+            </div>
+            {form.repay === '是' && (
+              <div>
+                <label className="block text-xs font-medium text-stone-600 mb-1">还哪一笔借款 <span className="text-red-500">*</span></label>
+                <select value={form.loan_id} onChange={e => setForm(p => ({ ...p, loan_id: e.target.value ? parseInt(e.target.value) : '' }))}
+                  className="w-full px-2 py-1.5 border border-stone-300 rounded text-sm bg-white focus:outline-none focus:ring-2 focus:ring-amber-500">
+                  <option value="">请选择</option>
+                  {outstandingLoans.map(l => (
+                    <option key={l.id} value={l.id}>{l.borrower} · 未还 ¥{l.outstanding.toLocaleString('zh-CN', { minimumFractionDigits: 2 })}</option>
+                  ))}
+                </select>
+              </div>
+            )}
           </div>
           <div>
             <label className="block text-xs font-medium text-stone-600 mb-1">摘要</label>
@@ -531,14 +579,15 @@ function WorkLedgerContent() {
                   报销{sortArrow('reimbursement_status')}
                 </th>
                 <th className="text-left px-4 py-3 font-medium text-stone-600 hidden md:table-cell">摘要</th>
+                <th className="text-left px-4 py-3 font-medium text-stone-600">还借支</th>
                 <th className="text-right px-4 py-3 font-medium text-stone-600">操作</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-stone-100">
               {loading ? (
-                <tr><td colSpan={8} className="px-4 py-12 text-center text-stone-400">加载中…</td></tr>
+                <tr><td colSpan={9} className="px-4 py-12 text-center text-stone-400">加载中…</td></tr>
               ) : transactions.length === 0 ? (
-                <tr><td colSpan={8} className="px-4 py-12 text-center text-stone-400">暂无记录</td></tr>
+                <tr><td colSpan={9} className="px-4 py-12 text-center text-stone-400">暂无记录</td></tr>
               ) : (
                 transactions.map(tx => (
                   <tr key={tx.id} className="hover:bg-stone-50 transition-colors">
@@ -566,6 +615,13 @@ function WorkLedgerContent() {
                     <td className="px-4 py-3 text-stone-600 hidden md:table-cell max-w-40 truncate">
                       {tx.description || '-'}
                       {tx.handler && <span className="text-xs text-stone-400 ml-1">({tx.handler})</span>}
+                    </td>
+                    <td className="px-4 py-3">
+                      {tx.loan_id ? (
+                        <span className="text-xs px-2 py-0.5 rounded-full font-medium bg-blue-50 text-blue-700 whitespace-nowrap">还 {tx.loan_borrower || '借支'}</span>
+                      ) : (
+                        <span className="text-stone-300">-</span>
+                      )}
                     </td>
                     <td className="px-4 py-3 text-right">
                       {canEdit && (

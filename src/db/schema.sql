@@ -109,6 +109,7 @@ CREATE TABLE IF NOT EXISTS transactions (
   ledger_type TEXT DEFAULT '工作' CHECK(ledger_type IN ('生活','工作')),
   funding_source TEXT DEFAULT '',
   reimbursement_status TEXT DEFAULT '未报销' CHECK(reimbursement_status IN ('已报销','未报销')),
+  loan_id INTEGER DEFAULT NULL,
   created_at DATETIME DEFAULT (datetime('now','localtime')),
   updated_at DATETIME DEFAULT (datetime('now','localtime'))
 );
@@ -317,6 +318,7 @@ CREATE TABLE IF NOT EXISTS loan_repayments (
   repay_date TEXT DEFAULT '',
   handler TEXT DEFAULT '',
   remarks TEXT DEFAULT '',
+  transaction_id INTEGER DEFAULT NULL,
   created_at DATETIME DEFAULT (datetime('now','localtime')),
   FOREIGN KEY (loan_id) REFERENCES loan_requests(id) ON DELETE CASCADE
 );

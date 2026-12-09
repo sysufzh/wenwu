@@ -45,6 +45,8 @@ function migrateSchema() {
     "ALTER TABLE vehicle_usage ADD COLUMN usage_time_start TEXT DEFAULT ''",
     "ALTER TABLE vehicle_usage ADD COLUMN usage_time_end TEXT DEFAULT ''",
     "ALTER TABLE transactions ADD COLUMN reimbursement_status TEXT DEFAULT '未报销'",
+    "ALTER TABLE transactions ADD COLUMN loan_id INTEGER DEFAULT NULL",
+    "ALTER TABLE loan_repayments ADD COLUMN transaction_id INTEGER DEFAULT NULL",
     "ALTER TABLE tool_checkout_records ADD COLUMN checkout_quantity INTEGER DEFAULT 1",
     "ALTER TABLE tool_checkin_records ADD COLUMN checkin_quantity INTEGER DEFAULT 1",
     "ALTER TABLE excavation_diaries ADD COLUMN wind_direction TEXT DEFAULT ''",

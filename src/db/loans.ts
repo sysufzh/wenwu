@@ -44,6 +44,7 @@ export interface LoanRepayment {
   repay_date: string;
   handler: string;
   remarks: string;
+  transaction_id: number | null;
   created_at: string;
 }
 
@@ -190,22 +191,26 @@ export function financeReject(id: number, name: string, reason: string): LoanReq
   return setDecision(id, 'finance_lead', name, '驳回', reason);
 }
 
-export function addRepayment(id: number, input: { amount: number; repay_date?: string; handler?: string; remarks?: string }): LoanRequest | undefined {
+export function addRepayment(id: number, input: { amount: number; repay_date?: string; handler?: string; remarks?: string }, transactionId?: number | null): LoanRequest | undefined {
   const db = getDb();
   const repay = db.transaction(() => {
     const existing = getLoanRequestById(id);
     if (!existing || (existing.status !== '已放款' && existing.status !== '已还清')) return undefined;
 
+    const outstanding = existing.amount - existing.repaid_amount;
+    if (input.amount > outstanding + 1e-9) return undefined;
+
     const now = new Date().toISOString();
     db.prepare(
-      `INSERT INTO loan_repayments (loan_id, amount, repay_date, handler, remarks, created_at)
-       VALUES (@loan_id, @amount, @repay_date, @handler, @remarks, @created_at)`
+      `INSERT INTO loan_repayments (loan_id, amount, repay_date, handler, remarks, transaction_id, created_at)
+       VALUES (@loan_id, @amount, @repay_date, @handler, @remarks, @transaction_id, @created_at)`
     ).run({
       loan_id: id,
       amount: input.amount,
       repay_date: input.repay_date || new Date().toISOString().slice(0, 10),
       handler: input.handler || '',
       remarks: input.remarks || '',
+      transaction_id: transactionId ?? null,
       created_at: now,
     });
 
@@ -216,6 +221,39 @@ export function addRepayment(id: number, input: { amount: number; repay_date?: s
     return getLoanRequestById(id);
   });
   return repay();
+}
+
+function recalcLoanStatus(loanId: number) {
+  const db = getDb();
+  const existing = getLoanRequestById(loanId);
+  if (!existing || (existing.status !== '已放款' && existing.status !== '已还清')) return;
+  const next = existing.repaid_amount >= existing.amount ? '已还清' : '已放款';
+  db.prepare(`UPDATE loan_requests SET status=@status, updated_at=@updated_at WHERE id=@id`)
+    .run({ status: next, updated_at: new Date().toISOString(), id: loanId });
+}
+
+export function removeRepaymentByTransaction(transactionId: number): void {
+  const db = getDb();
+  const rows = db.prepare('SELECT loan_id FROM loan_repayments WHERE transaction_id = ?').all(transactionId) as { loan_id: number }[];
+  db.prepare('DELETE FROM loan_repayments WHERE transaction_id = ?').run(transactionId);
+  for (const r of rows) recalcLoanStatus(r.loan_id);
+}
+
+export function getOutstandingLoans() {
+  const db = getDb();
+  const rows = db.prepare('SELECT * FROM loan_requests').all() as any[];
+  return attachRepaidAmount(rows)
+    .filter(r => r.status === '已放款' || r.status === '已还清')
+    .map(r => ({
+      id: r.id,
+      borrower: r.borrower,
+      lender: r.lender,
+      amount: r.amount,
+      purpose: r.purpose,
+      repaid_amount: r.repaid_amount,
+      outstanding: r.amount - r.repaid_amount,
+    }))
+    .filter(r => r.outstanding > 0);
 }
 
 export function deleteLoanRequest(id: number): boolean {

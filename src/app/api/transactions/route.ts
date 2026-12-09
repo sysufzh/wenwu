@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getTransactions, createTransaction, TransactionListParams } from '@/db/transactions';
+import { addRepayment, getLoanRequestById } from '@/db/loans';
 
 export async function GET(request: NextRequest) {
   try {
@@ -40,7 +41,29 @@ export async function POST(request: NextRequest) {
     if (!body.amount || body.amount <= 0) {
       return NextResponse.json({ error: '金额必须大于0' }, { status: 400 });
     }
+
+    if (body.loan_id) {
+      const loan = getLoanRequestById(body.loan_id);
+      if (!loan || (loan.status !== '已放款' && loan.status !== '已还清')) {
+        return NextResponse.json({ error: '所选借款不存在或不可还款' }, { status: 400 });
+      }
+      const outstanding = loan.amount - loan.repaid_amount;
+      if (body.amount > outstanding + 1e-9) {
+        return NextResponse.json({ error: `还款金额超过未还金额（未还 ${outstanding.toFixed(2)}）` }, { status: 400 });
+      }
+    }
+
     const transaction = createTransaction(body);
+
+    if (body.loan_id) {
+      addRepayment(body.loan_id, {
+        amount: body.amount,
+        repay_date: body.transaction_date,
+        handler: body.handler,
+        remarks: body.description,
+      }, transaction.id);
+    }
+
     return NextResponse.json(transaction, { status: 201 });
   } catch (error) {
     return NextResponse.json({ error: '创建交易失败' }, { status: 500 });
