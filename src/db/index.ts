@@ -71,6 +71,7 @@ function migrateSchema() {
     "ALTER TABLE feature_artifacts ADD COLUMN description TEXT DEFAULT ''",
     "ALTER TABLE checkout_records ADD COLUMN destination TEXT DEFAULT ''",
     "ALTER TABLE tool_checkout_records ADD COLUMN destination TEXT DEFAULT ''",
+    "ALTER TABLE contracts ADD COLUMN expiry_acknowledged_at TEXT DEFAULT ''",
   ];
   for (const sql of migrations) {
     try { db.exec(sql); } catch { /* column already exists */ }

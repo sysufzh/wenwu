@@ -340,6 +340,7 @@ CREATE TABLE IF NOT EXISTS contracts (
   amount REAL DEFAULT 0,
   handler TEXT DEFAULT '',
   remarks TEXT DEFAULT '',
+  expiry_acknowledged_at TEXT DEFAULT '',
   created_at DATETIME DEFAULT (datetime('now','localtime')),
   updated_at DATETIME DEFAULT (datetime('now','localtime'))
 );

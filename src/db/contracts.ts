@@ -10,6 +10,7 @@ export interface Contract {
   amount: number;
   handler: string;
   remarks: string;
+  expiry_acknowledged_at: string;
   created_at: string;
   updated_at: string;
 }
@@ -87,18 +88,21 @@ export function updateContract(id: number, input: Partial<ContractCreateInput>):
   if (!existing) return undefined;
 
   const now = new Date().toISOString();
+  const newExpiryDate = input.expiry_date ?? existing.expiry_date;
+  const expiryChanged = newExpiryDate !== existing.expiry_date;
   db.prepare(
-    `UPDATE contracts SET contract_number=@contract_number, contract_name=@contract_name, counterparty=@counterparty, sign_date=@sign_date, expiry_date=@expiry_date, amount=@amount, handler=@handler, remarks=@remarks, updated_at=@updated_at WHERE id=@id`
+    `UPDATE contracts SET contract_number=@contract_number, contract_name=@contract_name, counterparty=@counterparty, sign_date=@sign_date, expiry_date=@expiry_date, amount=@amount, handler=@handler, remarks=@remarks, expiry_acknowledged_at=@expiry_acknowledged_at, updated_at=@updated_at WHERE id=@id`
   ).run({
     id,
     contract_number: input.contract_number ?? existing.contract_number,
     contract_name: input.contract_name ?? existing.contract_name,
     counterparty: input.counterparty ?? existing.counterparty,
     sign_date: input.sign_date ?? existing.sign_date,
-    expiry_date: input.expiry_date ?? existing.expiry_date,
+    expiry_date: newExpiryDate,
     amount: input.amount ?? existing.amount,
     handler: input.handler ?? existing.handler,
     remarks: input.remarks ?? existing.remarks,
+    expiry_acknowledged_at: expiryChanged ? '' : existing.expiry_acknowledged_at,
     updated_at: now,
   });
   return getContractById(id);
@@ -125,7 +129,7 @@ export function getContractReminders(): { expiring: Contract[]; expired: Contrac
   const plus15Str = localDateStr(plus15);
 
   const expired = db.prepare(
-    `SELECT * FROM contracts WHERE expiry_date != '' AND expiry_date < @today ORDER BY expiry_date ASC`
+    `SELECT * FROM contracts WHERE expiry_date != '' AND expiry_date < @today AND expiry_acknowledged_at = '' ORDER BY expiry_date ASC`
   ).all({ today: todayStr }) as Contract[];
 
   const expiring = db.prepare(
@@ -133,4 +137,15 @@ export function getContractReminders(): { expiring: Contract[]; expired: Contrac
   ).all({ today: todayStr, plus15: plus15Str }) as Contract[];
 
   return { expiring, expired };
+}
+
+export function acknowledgeExpiredContracts(ids: number[]): number {
+  const db = getDb();
+  const now = new Date().toISOString();
+  const todayStr = localDateStr(new Date());
+  const placeholders = ids.map(() => '?').join(',');
+  const result = db.prepare(
+    `UPDATE contracts SET expiry_acknowledged_at = ? WHERE id IN (${placeholders}) AND expiry_date != '' AND expiry_date < ?`
+  ).run(now, ...ids, todayStr);
+  return result.changes;
 }
