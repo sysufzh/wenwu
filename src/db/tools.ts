@@ -7,7 +7,7 @@ export interface Tool {
   unit: string;
   quantity: number;
   warehouse_location: string;
-  status: '在库' | '出库';
+  status: '在存放地' | '已取出';
   responsible_person: string;
   purchase_date: string;
   remarks: string;
@@ -30,7 +30,7 @@ export interface ToolUpdateInput extends Partial<ToolCreateInput> {}
 
 export interface ToolListParams {
   search?: string;
-  status?: '在库' | '出库' | '';
+  status?: '在存放地' | '已取出' | '';
   page?: number;
   limit?: number;
 }
@@ -138,7 +138,7 @@ export function deleteTool(id: number): boolean {
   return result.changes > 0;
 }
 
-export function updateToolStatus(id: number, status: '在库' | '出库'): void {
+export function updateToolStatus(id: number, status: '在存放地' | '已取出'): void {
   const db = getDb();
   db.prepare("UPDATE tools SET status = ?, updated_at = datetime('now', 'localtime') WHERE id = ?").run(status, id);
 }
@@ -146,8 +146,8 @@ export function updateToolStatus(id: number, status: '在库' | '出库'): void 
 export function getToolStats() {
   const db = getDb();
   const total = db.prepare('SELECT COUNT(*) as count FROM tools').get() as { count: number };
-  const inStock = db.prepare("SELECT COUNT(*) as count FROM tools WHERE status = '在库'").get() as { count: number };
-  const outStock = db.prepare("SELECT COUNT(*) as count FROM tools WHERE status = '出库'").get() as { count: number };
+  const inStock = db.prepare("SELECT COUNT(*) as count FROM tools WHERE status = '在存放地'").get() as { count: number };
+  const outStock = db.prepare("SELECT COUNT(*) as count FROM tools WHERE status = '已取出'").get() as { count: number };
   return {
     total: total.count,
     inStock: inStock.count,
@@ -162,6 +162,7 @@ export interface ToolCheckoutRecord {
   checkout_time: string;
   checkout_person: string;
   purpose: string;
+  destination: string;
   checkout_quantity: number;
   created_at: string;
 }
@@ -178,26 +179,27 @@ export interface ToolCheckinRecord {
   created_at: string;
 }
 
-export function checkoutTool(toolId: number, checkoutPerson: string, purpose?: string, checkoutTime?: string, checkoutQuantity?: number): ToolCheckoutRecord {
+export function checkoutTool(toolId: number, checkoutPerson: string, purpose?: string, destination?: string, checkoutTime?: string, checkoutQuantity?: number): ToolCheckoutRecord {
   const db = getDb();
   const time = checkoutTime || new Date().toISOString();
   const qty = checkoutQuantity ?? 1;
 
   const result = db.prepare(
-    `INSERT INTO tool_checkout_records (tool_id, checkout_time, checkout_person, purpose, checkout_quantity)
-     VALUES (@tool_id, @checkout_time, @checkout_person, @purpose, @checkout_quantity)`
+    `INSERT INTO tool_checkout_records (tool_id, checkout_time, checkout_person, purpose, destination, checkout_quantity)
+     VALUES (@tool_id, @checkout_time, @checkout_person, @purpose, @destination, @checkout_quantity)`
   ).run({
     tool_id: toolId,
     checkout_time: time,
     checkout_person: checkoutPerson,
     purpose: purpose || '',
+    destination: destination || '',
     checkout_quantity: qty,
   });
 
   const tool = db.prepare('SELECT quantity FROM tools WHERE id = ?').get(toolId) as { quantity: number };
   const remaining = tool.quantity - qty;
   db.prepare(
-    "UPDATE tools SET quantity = ?, status = CASE WHEN ? <= 0 THEN '出库' ELSE '在库' END, updated_at = datetime('now', 'localtime') WHERE id = ?"
+    "UPDATE tools SET quantity = ?, status = CASE WHEN ? <= 0 THEN '已取出' ELSE '在存放地' END, updated_at = datetime('now', 'localtime') WHERE id = ?"
   ).run(remaining, remaining, toolId);
 
   return db.prepare('SELECT * FROM tool_checkout_records WHERE id = ?').get(result.lastInsertRowid) as ToolCheckoutRecord;
@@ -224,7 +226,7 @@ export function checkinTool(toolId: number, checkoutRecordId: number, checkinPer
   const tool = db.prepare('SELECT quantity FROM tools WHERE id = ?').get(toolId) as { quantity: number };
   const newQty = tool.quantity + qty;
   db.prepare(
-    "UPDATE tools SET quantity = ?, status = '在库', updated_at = datetime('now', 'localtime') WHERE id = ?"
+    "UPDATE tools SET quantity = ?, status = '在存放地', updated_at = datetime('now', 'localtime') WHERE id = ?"
   ).run(newQty, toolId);
 
   return db.prepare('SELECT * FROM tool_checkin_records WHERE id = ?').get(result.lastInsertRowid) as ToolCheckinRecord;

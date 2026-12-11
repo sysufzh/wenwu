@@ -7,7 +7,7 @@ export interface Relic {
   excavation_info: string;
   artifact_name: string;
   material: string;
-  status: '在库' | '出库';
+  status: '在存放地' | '已取出';
   other_info: string;
   photo_path: string;
   remarks: string;
@@ -30,7 +30,7 @@ export interface RelicUpdateInput extends Partial<RelicCreateInput> {}
 
 export interface RelicListParams {
   search?: string;
-  status?: '在库' | '出库' | '';
+  status?: '在存放地' | '已取出' | '';
   page?: number;
   limit?: number;
 }
@@ -138,7 +138,7 @@ export function deleteRelic(id: number): boolean {
   return result.changes > 0;
 }
 
-export function updateRelicStatus(id: number, status: '在库' | '出库'): void {
+export function updateRelicStatus(id: number, status: '在存放地' | '已取出'): void {
   const db = getDb();
   db.prepare('UPDATE relics SET status = ?, updated_at = datetime(\'now\', \'localtime\') WHERE id = ?').run(status, id);
 }
@@ -170,8 +170,8 @@ export function getLastRelic(): Relic | undefined {
 export function getRelicStats() {
   const db = getDb();
   const total = db.prepare('SELECT COUNT(*) as count FROM relics').get() as { count: number };
-  const inStock = db.prepare("SELECT COUNT(*) as count FROM relics WHERE status = '在库'").get() as { count: number };
-  const outStock = db.prepare("SELECT COUNT(*) as count FROM relics WHERE status = '出库'").get() as { count: number };
+  const inStock = db.prepare("SELECT COUNT(*) as count FROM relics WHERE status = '在存放地'").get() as { count: number };
+  const outStock = db.prepare("SELECT COUNT(*) as count FROM relics WHERE status = '已取出'").get() as { count: number };
   return {
     total: total.count,
     inStock: inStock.count,

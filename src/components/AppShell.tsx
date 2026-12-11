@@ -4,14 +4,14 @@ import { usePathname } from 'next/navigation';
 import NavSidebar, { SubSystemConfig } from './NavSidebar';
 
 const relicConfig: SubSystemConfig = {
-  title: '文物库房台账',
+  title: '出土文物登记',
   subtitle: '中国社会科学院考古研究所东南工作队',
   navItems: [
     { href: '/relics', label: '文物列表', icon: '📦' },
     { href: '/relics/new', label: '新建文物', icon: '➕' },
-    { href: '/checkout', label: '出库登记', icon: '📤' },
-    { href: '/checkin', label: '入库登记', icon: '📥' },
-    { href: '/history', label: '出入库记录', icon: '📋' },
+    { href: '/checkout', label: '取出登记', icon: '📤' },
+    { href: '/checkin', label: '存入登记', icon: '📥' },
+    { href: '/history', label: '出入记录', icon: '📋' },
   ],
   backHref: '/',
   backLabel: '返回主页',
@@ -23,8 +23,8 @@ const toolConfig: SubSystemConfig = {
   navItems: [
     { href: '/tools', label: '工具列表', icon: '🔧' },
     { href: '/tools/new', label: '新建工具', icon: '➕' },
-    { href: '/tools/checkout', label: '工具出库', icon: '📤' },
-    { href: '/tools/checkin', label: '工具入库', icon: '📥' },
+    { href: '/tools/checkout', label: '工具取出', icon: '📤' },
+    { href: '/tools/checkin', label: '工具存入', icon: '📥' },
     { href: '/tools/history', label: '工具记录', icon: '📝' },
   ],
   backHref: '/',

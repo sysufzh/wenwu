@@ -103,8 +103,8 @@ export default function HomePage() {
           >
             <div className="text-4xl">📦</div>
             <div>
-              <div className="text-lg font-bold text-stone-800">文物库房台账</div>
-              <div className="text-sm text-stone-500 mt-0.5">文物登记、出入库管理、记录查询</div>
+              <div className="text-lg font-bold text-stone-800">出土文物登记</div>
+              <div className="text-sm text-stone-500 mt-0.5">文物登记、出入管理、记录查询</div>
             </div>
           </Link>
 

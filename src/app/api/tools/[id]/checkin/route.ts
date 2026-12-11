@@ -12,7 +12,7 @@ export async function POST(
       return NextResponse.json({ error: '经办人不能为空' }, { status: 400 });
     }
     if (!body.checkout_record_id) {
-      return NextResponse.json({ error: '需指定对应的出库记录' }, { status: 400 });
+      return NextResponse.json({ error: '需指定对应的取出记录' }, { status: 400 });
     }
     const record = checkinTool(
       parseInt(id),
@@ -25,6 +25,6 @@ export async function POST(
     );
     return NextResponse.json(record, { status: 201 });
   } catch (error) {
-    return NextResponse.json({ error: '工具入库失败' }, { status: 500 });
+    return NextResponse.json({ error: '工具存入失败' }, { status: 500 });
   }
 }

@@ -6,6 +6,7 @@ export interface CheckoutRecord {
   checkout_time: string;
   checkout_person: string;
   purpose: string;
+  destination: string;
   created_at: string;
 }
 
@@ -47,22 +48,23 @@ export function getRelicHistory(relicId: number): RelicHistory {
   };
 }
 
-export function checkoutRelic(relicId: number, checkoutPerson: string, purpose?: string, checkoutTime?: string): CheckoutRecord {
+export function checkoutRelic(relicId: number, checkoutPerson: string, purpose?: string, destination?: string, checkoutTime?: string): CheckoutRecord {
   const db = getDb();
   const time = checkoutTime || new Date().toISOString();
 
   const result = db.prepare(
-    `INSERT INTO checkout_records (relic_id, checkout_time, checkout_person, purpose)
-     VALUES (@relic_id, @checkout_time, @checkout_person, @purpose)`
+    `INSERT INTO checkout_records (relic_id, checkout_time, checkout_person, purpose, destination)
+     VALUES (@relic_id, @checkout_time, @checkout_person, @purpose, @destination)`
   ).run({
     relic_id: relicId,
     checkout_time: time,
     checkout_person: checkoutPerson,
     purpose: purpose || '',
+    destination: destination || '',
   });
 
   db.prepare(
-    "UPDATE relics SET status = '出库', updated_at = datetime('now', 'localtime') WHERE id = ?"
+    "UPDATE relics SET status = '已取出', updated_at = datetime('now', 'localtime') WHERE id = ?"
   ).run(relicId);
 
   return db.prepare('SELECT * FROM checkout_records WHERE id = ?').get(result.lastInsertRowid) as CheckoutRecord;
@@ -85,7 +87,7 @@ export function checkinRelic(relicId: number, checkoutRecordId: number, checkinP
   });
 
   db.prepare(
-    "UPDATE relics SET status = '在库', updated_at = datetime('now', 'localtime') WHERE id = ?"
+    "UPDATE relics SET status = '在存放地', updated_at = datetime('now', 'localtime') WHERE id = ?"
   ).run(relicId);
 
   return db.prepare('SELECT * FROM checkin_records WHERE id = ?').get(result.lastInsertRowid) as CheckinRecord;

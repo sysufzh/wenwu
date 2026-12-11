@@ -5,7 +5,7 @@ CREATE TABLE IF NOT EXISTS relics (
   excavation_info TEXT DEFAULT '',
   artifact_name TEXT NOT NULL,
   material TEXT DEFAULT '',
-  status TEXT DEFAULT '在库' CHECK(status IN ('在库', '出库')),
+  status TEXT DEFAULT '在存放地' CHECK(status IN ('在存放地', '已取出')),
   other_info TEXT DEFAULT '',
   photo_path TEXT DEFAULT '',
   remarks TEXT DEFAULT '',
@@ -19,6 +19,7 @@ CREATE TABLE IF NOT EXISTS checkout_records (
   checkout_time DATETIME DEFAULT (datetime('now', 'localtime')),
   checkout_person TEXT NOT NULL DEFAULT '',
   purpose TEXT DEFAULT '',
+  destination TEXT DEFAULT '',
   created_at DATETIME DEFAULT (datetime('now', 'localtime')),
   FOREIGN KEY (relic_id) REFERENCES relics(id)
 );
@@ -58,7 +59,7 @@ CREATE TABLE IF NOT EXISTS tools (
   unit TEXT DEFAULT '件',
   quantity INTEGER DEFAULT 1,
   warehouse_location TEXT DEFAULT '',
-  status TEXT DEFAULT '在库' CHECK(status IN ('在库','出库')),
+  status TEXT DEFAULT '在存放地' CHECK(status IN ('在存放地','已取出')),
   responsible_person TEXT DEFAULT '',
   purchase_date TEXT DEFAULT '',
   remarks TEXT DEFAULT '',
@@ -72,6 +73,7 @@ CREATE TABLE IF NOT EXISTS tool_checkout_records (
   checkout_time DATETIME DEFAULT (datetime('now','localtime')),
   checkout_person TEXT NOT NULL DEFAULT '',
   purpose TEXT DEFAULT '',
+  destination TEXT DEFAULT '',
   checkout_quantity INTEGER DEFAULT 1,
   created_at DATETIME DEFAULT (datetime('now','localtime')),
   FOREIGN KEY (tool_id) REFERENCES tools(id)

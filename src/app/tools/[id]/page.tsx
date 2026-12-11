@@ -67,7 +67,7 @@ export default function ToolDetailPage({ params }: { params: Promise<{ id: strin
             <dt className="text-stone-500">状态</dt>
             <dd className="mt-0.5">
               <span className={`inline-block text-xs px-2 py-0.5 rounded-full font-medium ${
-                tool.status === '在库' ? 'bg-green-50 text-green-700' : 'bg-amber-50 text-amber-700'
+                tool.status === '在存放地' ? 'bg-green-50 text-green-700' : 'bg-amber-50 text-amber-700'
               }`}>{tool.status}</span>
             </dd>
           </div>

@@ -89,7 +89,7 @@ export default function EditRelicPage({ params }: { params: Promise<{ id: string
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
-            <label className="block text-sm font-medium text-stone-700 mb-1">库房号</label>
+            <label className="block text-sm font-medium text-stone-700 mb-1">存放地</label>
             <input type="text" value={form.warehouse_number} onChange={e => updateField('warehouse_number', e.target.value)}
               list="dl-warehouse-edit"
               className="w-full px-3 py-2 border border-stone-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-amber-500" />

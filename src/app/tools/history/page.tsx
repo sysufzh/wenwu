@@ -72,11 +72,11 @@ function ToolHistoryContent() {
               {r.category && <span className="text-xs text-stone-500 ml-2">{r.category}</span>}
             </div>
             <span className={`text-xs px-2 py-0.5 rounded-full ${r.recordType === 'checkout' ? 'bg-amber-50 text-amber-700' : 'bg-green-50 text-green-700'}`}>
-              {r.recordType === 'checkout' ? '出库' : '入库'}
+              {r.recordType === 'checkout' ? '取出' : '存入'}
             </span>
           </div>
           <div className="flex gap-3 mt-1.5 text-xs text-stone-500">
-            <span>{r.recordType === 'checkout' ? `出库 ${r.checkout_quantity || 1} 件` : `归还 ${r.checkin_quantity || 1} 件`}</span>
+            <span>{r.recordType === 'checkout' ? `取出 ${r.checkout_quantity || 1} 件` : `归还 ${r.checkin_quantity || 1} 件`}</span>
             <span>经办人: {r.recordType === 'checkout' ? r.checkout_person : r.checkin_person || '-'}</span>
             <span>{r.recordType === 'checkout' ? (r.checkout_time ? new Date(r.checkout_time).toLocaleString('zh-CN') : '-') : (r.checkin_time ? new Date(r.checkin_time).toLocaleString('zh-CN') : '-')}</span>
           </div>
@@ -97,11 +97,11 @@ function ToolHistoryContent() {
             {r.category && <span className="text-xs text-stone-500 ml-2">{r.category}</span>}
           </div>
           <span className={`text-xs px-2 py-0.5 rounded-full ${typeFilter === 'checkout' ? 'bg-amber-50 text-amber-700' : 'bg-green-50 text-green-700'}`}>
-            {typeFilter === 'checkout' ? '出库' : '入库'}
+            {typeFilter === 'checkout' ? '取出' : '存入'}
           </span>
         </div>
         <div className="flex gap-3 mt-1.5 text-xs text-stone-500">
-          <span>{typeFilter === 'checkout' ? `出库 ${r.checkout_quantity || 1} 件` : `归还 ${r.checkin_quantity || 1} 件`}</span>
+          <span>{typeFilter === 'checkout' ? `取出 ${r.checkout_quantity || 1} 件` : `归还 ${r.checkin_quantity || 1} 件`}</span>
           <span>经办人: {typeFilter === 'checkout' ? r.checkout_person : r.checkin_person || '-'}</span>
           <span>{(typeFilter === 'checkout' ? r.checkout_time : r.checkin_time) ? new Date((typeFilter === 'checkout' ? r.checkout_time : r.checkin_time)).toLocaleString('zh-CN') : '-'}</span>
         </div>
@@ -111,14 +111,14 @@ function ToolHistoryContent() {
 
   return (
     <div className="max-w-5xl mx-auto space-y-4">
-      <h2 className="text-2xl font-bold text-stone-800">工具出入库记录</h2>
+      <h2 className="text-2xl font-bold text-stone-800">工具出入记录</h2>
 
       <div className="flex flex-col sm:flex-row gap-2">
         <select value={typeFilter} onChange={e => { setTypeFilter(e.target.value); setPage(1); }}
           className="px-3 py-2 border border-stone-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-amber-500">
           <option value="">全部类型</option>
-          <option value="checkout">出库</option>
-          <option value="checkin">入库</option>
+          <option value="checkout">取出</option>
+          <option value="checkin">存入</option>
         </select>
         <input type="text" placeholder="经办人…" value={person} onChange={e => { setPerson(e.target.value); setPage(1); }}
           className="px-3 py-2 border border-stone-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-amber-500" />

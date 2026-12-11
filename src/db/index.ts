@@ -21,6 +21,7 @@ function getDb(): Database.Database {
     db.pragma('foreign_keys = ON');
     initializeSchema();
     migrateSchema();
+    migrateStatusValues();
     migrateNumberingStatuses();
     seedUsers();
     seedTransactionCategories();
@@ -68,9 +69,84 @@ function migrateSchema() {
     "ALTER TABLE feature_layers ADD COLUMN distribution TEXT DEFAULT ''",
     "ALTER TABLE feature_artifacts ADD COLUMN name TEXT DEFAULT ''",
     "ALTER TABLE feature_artifacts ADD COLUMN description TEXT DEFAULT ''",
+    "ALTER TABLE checkout_records ADD COLUMN destination TEXT DEFAULT ''",
+    "ALTER TABLE tool_checkout_records ADD COLUMN destination TEXT DEFAULT ''",
   ];
   for (const sql of migrations) {
     try { db.exec(sql); } catch { /* column already exists */ }
+  }
+}
+
+// 文物/工具状态值从「在库/出库」改为「在存放地/已取出」。
+// SQLite 不支持修改 CHECK 约束，需重建表并迁移数据（保留 id 与外键引用）。
+function migrateStatusValues() {
+  const relicRow = db.prepare(`SELECT sql FROM sqlite_master WHERE type='table' AND name='relics'`).get() as { sql: string } | undefined;
+  const toolRow = db.prepare(`SELECT sql FROM sqlite_master WHERE type='table' AND name='tools'`).get() as { sql: string } | undefined;
+  const needsRelic = relicRow && relicRow.sql.includes("'在库'");
+  const needsTool = toolRow && toolRow.sql.includes("'在库'");
+  if (!needsRelic && !needsTool) return;
+
+  db.pragma('foreign_keys = OFF');
+  db.pragma('legacy_alter_table = ON');
+  try {
+    const rebuild = db.transaction(() => {
+      if (needsRelic) {
+        db.exec('DROP INDEX IF EXISTS idx_relics_status');
+        db.exec('DROP INDEX IF EXISTS idx_relics_artifact_name');
+        db.exec('ALTER TABLE relics RENAME TO relics_old');
+        db.exec(`CREATE TABLE relics (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          warehouse_number TEXT DEFAULT '',
+          shelf_number TEXT DEFAULT '',
+          excavation_info TEXT DEFAULT '',
+          artifact_name TEXT NOT NULL,
+          material TEXT DEFAULT '',
+          status TEXT DEFAULT '在存放地' CHECK(status IN ('在存放地','已取出')),
+          other_info TEXT DEFAULT '',
+          photo_path TEXT DEFAULT '',
+          remarks TEXT DEFAULT '',
+          created_at DATETIME DEFAULT (datetime('now','localtime')),
+          updated_at DATETIME DEFAULT (datetime('now','localtime'))
+        )`);
+        db.exec(`INSERT INTO relics (id, warehouse_number, shelf_number, excavation_info, artifact_name, material, status, other_info, photo_path, remarks, created_at, updated_at)
+          SELECT id, warehouse_number, shelf_number, excavation_info, artifact_name, material,
+            CASE status WHEN '在库' THEN '在存放地' WHEN '出库' THEN '已取出' ELSE status END,
+            other_info, photo_path, remarks, created_at, updated_at
+          FROM relics_old`);
+        db.exec('DROP TABLE relics_old');
+        db.exec('CREATE INDEX IF NOT EXISTS idx_relics_status ON relics(status)');
+        db.exec('CREATE INDEX IF NOT EXISTS idx_relics_artifact_name ON relics(artifact_name)');
+      }
+      if (needsTool) {
+        db.exec('DROP INDEX IF EXISTS idx_tools_status');
+        db.exec('ALTER TABLE tools RENAME TO tools_old');
+        db.exec(`CREATE TABLE tools (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          tool_name TEXT NOT NULL,
+          category TEXT DEFAULT '',
+          unit TEXT DEFAULT '件',
+          quantity INTEGER DEFAULT 1,
+          warehouse_location TEXT DEFAULT '',
+          status TEXT DEFAULT '在存放地' CHECK(status IN ('在存放地','已取出')),
+          responsible_person TEXT DEFAULT '',
+          purchase_date TEXT DEFAULT '',
+          remarks TEXT DEFAULT '',
+          created_at DATETIME DEFAULT (datetime('now','localtime')),
+          updated_at DATETIME DEFAULT (datetime('now','localtime'))
+        )`);
+        db.exec(`INSERT INTO tools (id, tool_name, category, unit, quantity, warehouse_location, status, responsible_person, purchase_date, remarks, created_at, updated_at)
+          SELECT id, tool_name, category, unit, quantity, warehouse_location,
+            CASE status WHEN '在库' THEN '在存放地' WHEN '出库' THEN '已取出' ELSE status END,
+            responsible_person, purchase_date, remarks, created_at, updated_at
+          FROM tools_old`);
+        db.exec('DROP TABLE tools_old');
+        db.exec('CREATE INDEX IF NOT EXISTS idx_tools_status ON tools(status)');
+      }
+    });
+    rebuild();
+  } finally {
+    db.pragma('legacy_alter_table = OFF');
+    db.pragma('foreign_keys = ON');
   }
 }
 

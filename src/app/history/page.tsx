@@ -46,7 +46,7 @@ function HistoryContent() {
 
   return (
     <div className="max-w-5xl mx-auto space-y-4">
-      <h2 className="text-2xl font-bold text-stone-800">出入库记录</h2>
+      <h2 className="text-2xl font-bold text-stone-800">出入记录</h2>
 
       {/* Filters */}
       <div className="bg-white rounded-xl shadow-sm border border-stone-200 p-4">
@@ -54,8 +54,8 @@ function HistoryContent() {
           <select value={type} onChange={e => { setType(e.target.value); setPage(1); }}
             className="px-3 py-2 border border-stone-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-amber-500">
             <option value="">全部类型</option>
-            <option value="checkout">出库记录</option>
-            <option value="checkin">入库记录</option>
+            <option value="checkout">取出记录</option>
+            <option value="checkin">存入记录</option>
           </select>
           <input type="text" placeholder="经办人" value={person} onChange={e => { setPerson(e.target.value); setPage(1); }}
             className="px-3 py-2 border border-stone-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-amber-500 sm:w-32" />
@@ -76,7 +76,7 @@ function HistoryContent() {
             {type === 'checkout' && (
               <>
                 {(!records || records.length === 0) ? (
-                  <div className="px-4 py-12 text-center text-stone-400 text-sm">暂无出库记录</div>
+                  <div className="px-4 py-12 text-center text-stone-400 text-sm">暂无取出记录</div>
                 ) : (
                   records.map((r: any) => (
                     <div key={r.id} className="px-5 py-3 hover:bg-stone-50">
@@ -84,15 +84,16 @@ function HistoryContent() {
                         <div>
                           <Link href={`/relics/${r.relic_id}`} className="font-medium text-stone-800 hover:text-amber-700">{r.artifact_name}</Link>
                           <div className="text-xs text-stone-500 mt-0.5">
-                            库房 {r.warehouse_number || '-'} · 架 {r.shelf_number || '-'}
+                            存放地 {r.warehouse_number || '-'} · 架 {r.shelf_number || '-'}
                           </div>
                         </div>
-                        <span className="text-xs text-amber-700 bg-amber-50 px-2 py-0.5 rounded-full shrink-0">出库</span>
+                        <span className="text-xs text-amber-700 bg-amber-50 px-2 py-0.5 rounded-full shrink-0">取出</span>
                       </div>
                       <div className="flex flex-wrap gap-x-4 gap-y-1 mt-1.5 text-xs text-stone-500">
                         <span>经办人: {r.checkout_person || '-'}</span>
                         <span>时间: {new Date(r.checkout_time).toLocaleString('zh-CN')}</span>
                         {r.purpose && <span>用途: {r.purpose}</span>}
+                        {r.destination && <span>取出后存放地: {r.destination}</span>}
                       </div>
                     </div>
                   ))
@@ -110,7 +111,7 @@ function HistoryContent() {
             {type === 'checkin' && (
               <>
                 {(!records || records.length === 0) ? (
-                  <div className="px-4 py-12 text-center text-stone-400 text-sm">暂无入库记录</div>
+                  <div className="px-4 py-12 text-center text-stone-400 text-sm">暂无存入记录</div>
                 ) : (
                   records.map((r: any) => (
                     <div key={r.id} className="px-5 py-3 hover:bg-stone-50">
@@ -118,16 +119,16 @@ function HistoryContent() {
                         <div>
                           <Link href={`/relics/${r.relic_id}`} className="font-medium text-stone-800 hover:text-amber-700">{r.artifact_name}</Link>
                           <div className="text-xs text-stone-500 mt-0.5">
-                            库房 {r.warehouse_number || '-'} · 架 {r.shelf_number || '-'}
+                            存放地 {r.warehouse_number || '-'} · 架 {r.shelf_number || '-'}
                           </div>
                         </div>
-                        <span className="text-xs text-green-700 bg-green-50 px-2 py-0.5 rounded-full shrink-0">入库</span>
+                        <span className="text-xs text-green-700 bg-green-50 px-2 py-0.5 rounded-full shrink-0">存入</span>
                       </div>
                       <div className="flex flex-wrap gap-x-4 gap-y-1 mt-1.5 text-xs text-stone-500">
                         <span>经办人: {r.checkin_person || '-'}</span>
                         <span>时间: {new Date(r.checkin_time).toLocaleString('zh-CN')}</span>
                         {r.condition_notes && <span>状况: {r.condition_notes}</span>}
-                        {r.checkout_person && <span>出库经办人: {r.checkout_person}</span>}
+                        {r.checkout_person && <span>取出经办人: {r.checkout_person}</span>}
                       </div>
                     </div>
                   ))
@@ -145,7 +146,7 @@ function HistoryContent() {
             {!type && (
               <>
                 {(!checkouts || checkouts.length === 0) && (!checkins || checkins.length === 0) ? (
-                  <div className="px-4 py-12 text-center text-stone-400 text-sm">暂无出入库记录</div>
+                  <div className="px-4 py-12 text-center text-stone-400 text-sm">暂无出入记录</div>
                 ) : (
                   <>
                     {checkouts?.map((r: any) => (
@@ -153,14 +154,15 @@ function HistoryContent() {
                         <div className="flex items-start justify-between">
                           <div>
                             <Link href={`/relics/${r.relic_id}`} className="font-medium text-stone-800 hover:text-amber-700">{r.artifact_name}</Link>
-                            <div className="text-xs text-stone-500 mt-0.5">库房 {r.warehouse_number || '-'}{r.shelf_number && ` · 架 ${r.shelf_number}`}</div>
+                            <div className="text-xs text-stone-500 mt-0.5">存放地 {r.warehouse_number || '-'}{r.shelf_number && ` · 架 ${r.shelf_number}`}</div>
                           </div>
-                          <span className="text-xs text-amber-700 bg-amber-50 px-2 py-0.5 rounded-full shrink-0">出库</span>
+                          <span className="text-xs text-amber-700 bg-amber-50 px-2 py-0.5 rounded-full shrink-0">取出</span>
                         </div>
                         <div className="flex flex-wrap gap-x-4 gap-y-1 mt-1.5 text-xs text-stone-500">
                           <span>经办人: {r.checkout_person || '-'}</span>
                           <span>{new Date(r.checkout_time).toLocaleString('zh-CN')}</span>
                           {r.purpose && <span>用途: {r.purpose}</span>}
+                          {r.destination && <span>取出后存放地: {r.destination}</span>}
                         </div>
                       </div>
                     ))}
@@ -169,9 +171,9 @@ function HistoryContent() {
                         <div className="flex items-start justify-between">
                           <div>
                             <Link href={`/relics/${r.relic_id}`} className="font-medium text-stone-800 hover:text-amber-700">{r.artifact_name}</Link>
-                            <div className="text-xs text-stone-500 mt-0.5">库房 {r.warehouse_number || '-'}{r.shelf_number && ` · 架 ${r.shelf_number}`}</div>
+                            <div className="text-xs text-stone-500 mt-0.5">存放地 {r.warehouse_number || '-'}{r.shelf_number && ` · 架 ${r.shelf_number}`}</div>
                           </div>
-                          <span className="text-xs text-green-700 bg-green-50 px-2 py-0.5 rounded-full shrink-0">入库</span>
+                          <span className="text-xs text-green-700 bg-green-50 px-2 py-0.5 rounded-full shrink-0">存入</span>
                         </div>
                         <div className="flex flex-wrap gap-x-4 gap-y-1 mt-1.5 text-xs text-stone-500">
                           <span>经办人: {r.checkin_person || '-'}</span>

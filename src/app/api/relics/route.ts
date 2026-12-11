@@ -7,7 +7,7 @@ export async function GET(request: NextRequest) {
     const statusParam = searchParams.get('status') || '';
     const params: RelicListParams = {
       search: searchParams.get('search') || '',
-      status: (statusParam === '在库' || statusParam === '出库') ? statusParam : '',
+      status: (statusParam === '在存放地' || statusParam === '已取出') ? statusParam : '',
       page: parseInt(searchParams.get('page') || '1'),
       limit: parseInt(searchParams.get('limit') || '20'),
     };

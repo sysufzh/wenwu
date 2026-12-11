@@ -95,8 +95,8 @@ function ToolsContent() {
           className="px-3 py-2 border border-stone-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-amber-500"
         >
           <option value="">全部状态</option>
-          <option value="在库">在库</option>
-          <option value="出库">出库</option>
+          <option value="在存放地">在存放地</option>
+          <option value="已取出">已取出</option>
         </select>
       </div>
 
@@ -136,7 +136,7 @@ function ToolsContent() {
                     <td className="px-4 py-3 text-stone-600 hidden sm:table-cell">{tool.responsible_person || '-'}</td>
                     <td className="px-4 py-3 text-center">
                       <span className={`inline-block text-xs px-2 py-0.5 rounded-full font-medium ${
-                        tool.status === '在库' ? 'bg-green-50 text-green-700' : 'bg-amber-50 text-amber-700'
+                        tool.status === '在存放地' ? 'bg-green-50 text-green-700' : 'bg-amber-50 text-amber-700'
                       }`}>{tool.status}</span>
                     </td>
                     <td className="px-4 py-3 text-right">
